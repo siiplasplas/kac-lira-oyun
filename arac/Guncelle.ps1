@@ -1,6 +1,6 @@
 ﻿# Kaç Lira? güncelleyicisi. Oyna.cmd her açılışta çalıştırır (Windows PowerShell 5.1 ve üstü).
 # Oyunun parçalarını kac-lira-oyun deposundaki listeyle karşılaştırır, yalnız eksik olanları indirir.
-param([string]$Klasor = '', [string]$Kaynak = 'https://raw.githubusercontent.com/siiplasplas/kac-lira-oyun/main')
+param([string]$Klasor = '', [string]$Kaynak = 'https://raw.githubusercontent.com/siiplasplas/kac-lira-oyun/main', [switch]$Yinele)
 $ErrorActionPreference = 'Stop'
 if (-not $Klasor) { $Klasor = Split-Path -Parent $MyInvocation.MyCommand.Path }
 try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch {}
@@ -119,16 +119,25 @@ function Ayarlar {
 # Masaüstüne bir kez kısayol koyar; oyuncu silerse geri gelmez (surum.txt'deki kisayol satırı).
 function Kisayol {
     $masa = [Environment]::GetFolderPath('Desktop')
-    if (-not $masa) { return $false }
-    $gecici = Join-Path $masa 'KacLira.lnk'
-    $k = (New-Object -ComObject WScript.Shell).CreateShortcut($gecici)
-    $k.TargetPath = Join-Path $Klasor 'Oyna.cmd'
-    $k.WorkingDirectory = $Klasor
-    $k.IconLocation = (Join-Path $Klasor 'KacLira.ico') + ',0'
-    $k.Save()
-    # CreateShortcut Türkçe harfli adı her Windows'ta yazamaz, ad sonradan verilir.
-    Move-Item -LiteralPath $gecici -Destination (Join-Path $masa 'Kaç Lira.lnk') -Force
-    return $true
+    if (-not $masa -or -not (Test-Path -LiteralPath $masa)) { throw 'masaüstü klasörü bulunamadı' }
+    $oyna = Join-Path $Klasor 'Oyna.cmd'; $simge = Join-Path $Klasor 'KacLira.ico'
+    try {
+        $gecici = Join-Path $masa 'KacLira.lnk'
+        $k = (New-Object -ComObject WScript.Shell).CreateShortcut($gecici)
+        $k.TargetPath = $oyna
+        $k.WorkingDirectory = $Klasor
+        $k.IconLocation = $simge + ',0'
+        $k.Save()
+        # CreateShortcut Türkçe harfli adı her Windows'ta yazamaz, ad sonradan verilir.
+        $son = Join-Path $masa 'Kaç Lira.lnk'
+        Move-Item -LiteralPath $gecici -Destination $son -Force
+    } catch {
+        # İkinci yol: Windows'un düz metin kısayolu.
+        $son = Join-Path $masa 'Kaç Lira.url'
+        [IO.File]::WriteAllLines($son, [string[]]@('[InternetShortcut]', "URL=$(([Uri]$oyna).AbsoluteUri)", 'IconIndex=0', "IconFile=$simge"), [Text.Encoding]::Default)
+    }
+    if (-not (Test-Path -LiteralPath $son)) { throw 'dosya masaüstünde oluşmadı' }
+    return $son
 }
 
 $oyun = @('KacLira.exe', 'KacLira.pck')
@@ -175,14 +184,18 @@ try {
     $satir = @(($bilgi['surum'] -join ' ')) + @($oyun | ForEach-Object { $bilgi[$_] -join ' ' })
     if ($yerel['kisayol']) { $satir += 'kisayol var' }
     [IO.File]::WriteAllLines($durum, [string[]]$satir)
+    $kendim = $false
     foreach ($a in $arac) {
         $yol = Join-Path $Klasor $a[1]
         if ((Test-Path -LiteralPath $yol) -and (Ozet $yol) -eq $a[2]) { continue }
         $b = Oku "arac/$($a[1])"; $h = [Security.Cryptography.SHA256]::Create()
-        if ((Onalti $h.ComputeHash($b)) -eq $a[2]) { [IO.File]::WriteAllBytes("$yol.yeni", $b); Move-Item -LiteralPath "$yol.yeni" -Destination $yol -Force }
+        if ((Onalti $h.ComputeHash($b)) -eq $a[2]) { [IO.File]::WriteAllBytes("$yol.yeni", $b); Move-Item -LiteralPath "$yol.yeni" -Destination $yol -Force; if ($a[1] -eq 'Guncelle.ps1') { $kendim = $true } }
     }
+    # Güncelleyicinin kendisi yenilendiyse yeni hâli hemen çalışır, ikinci açılış beklenmez.
+    if ($kendim -and -not $Yinele) { & (Join-Path $Klasor 'Guncelle.ps1') -Klasor $Klasor -Kaynak $Kaynak -Yinele; exit $LASTEXITCODE }
     if (-not $yerel['kisayol']) {
-        try { if (Kisayol) { [IO.File]::WriteAllLines($durum, [string[]]($satir + 'kisayol var')); Write-Host 'Masaüstüne kısayol kondu.' } } catch {}
+        try { $son = Kisayol; [IO.File]::WriteAllLines($durum, [string[]]($satir + 'kisayol var')); Write-Host "Masaüstüne kısayol kondu: $son" }
+        catch { Write-Host "Kısayol konamadı: $($_.Exception.GetBaseException().Message)"; Start-Sleep -Seconds 6 }
     }
     exit 0
 } catch {
