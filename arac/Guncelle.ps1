@@ -145,6 +145,16 @@ $var = -not ($oyun | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Kla
 try { Ayarlar } catch {}
 try {
     if ($var) { Write-Host 'Yeni sürüm var mı bakılıyor...' } else { Write-Host 'Oyun ilk kez indiriliyor. Bu bir kez olur, sonra yalnız değişen kısım iner.' }
+    # GitHub "main" adresinde beş dakikaya kadar eski dosyayı verir. Son yüklemenin kimliğiyle istenen dosya hep günceldir.
+    if ($Kaynak -match '^https://raw\.githubusercontent\.com/([^/]+/[^/]+)/main$') {
+        $depo = $Matches[1]
+        try {
+            $q = [Net.HttpWebRequest]::Create("https://github.com/$depo/info/refs?service=git-upload-pack")
+            $q.Timeout = 6000; $q.UserAgent = 'KacLira'; $c = $q.GetResponse()
+            try { $metin = (New-Object IO.StreamReader ($c.GetResponseStream())).ReadToEnd() } finally { $c.Close() }
+            if ($metin -match '([0-9a-f]{40}) refs/heads/main') { $Kaynak = "https://raw.githubusercontent.com/$depo/$($Matches[1])" }
+        } catch {}
+    }
     $bilgi = @{}; $arac = @()
     foreach ($s in ([Text.Encoding]::UTF8.GetString((Oku 'son.txt' $(if ($var) { 6000 } else { 30000 }))) -split "`r?`n")) {
         $a = $s.Split(' '); if ($a[0] -eq 'arac') { $arac += , $a } elseif ($a.Length -ge 2) { $bilgi[$a[0]] = $a }
