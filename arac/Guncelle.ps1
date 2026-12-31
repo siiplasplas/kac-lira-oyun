@@ -1,7 +1,8 @@
 ﻿# Kaç Lira? güncelleyicisi. Oyna.cmd her açılışta çalıştırır (Windows PowerShell 5.1 ve üstü).
 # Oyunun parçalarını kac-lira-oyun deposundaki listeyle karşılaştırır, yalnız eksik olanları indirir.
-param([string]$Klasor = $PSScriptRoot, [string]$Kaynak = 'https://raw.githubusercontent.com/siiplasplas/kac-lira-oyun/main')
+param([string]$Klasor = '', [string]$Kaynak = 'https://raw.githubusercontent.com/siiplasplas/kac-lira-oyun/main')
 $ErrorActionPreference = 'Stop'
+if (-not $Klasor) { $Klasor = Split-Path -Parent $MyInvocation.MyCommand.Path }
 try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch {}
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
 $ara = Join-Path $Klasor 'indirilen'
@@ -156,7 +157,7 @@ try {
         Remove-Item -LiteralPath $ara -Recurse -Force
         Write-Host ('Hazır, V{0} açılıyor.' -f $bilgi['surum'][1])
     }
-    [IO.File]::WriteAllLines($durum, @(($bilgi['surum'] -join ' ')) + @($oyun | ForEach-Object { $bilgi[$_] -join ' ' }))
+    [IO.File]::WriteAllLines($durum, [string[]](@(($bilgi['surum'] -join ' ')) + @($oyun | ForEach-Object { $bilgi[$_] -join ' ' })))
     foreach ($a in $arac) {
         $yol = Join-Path $Klasor $a[1]
         if ((Test-Path -LiteralPath $yol) -and (Ozet $yol) -eq $a[2]) { continue }
