@@ -116,6 +116,21 @@ function Ayarlar {
     Get-ChildItem -LiteralPath $eski.FullName -Filter '*.cfg' | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $hedef }
 }
 
+# Masaüstüne bir kez kısayol koyar; oyuncu silerse geri gelmez (surum.txt'deki kisayol satırı).
+function Kisayol {
+    $masa = [Environment]::GetFolderPath('Desktop')
+    if (-not $masa) { return $false }
+    $gecici = Join-Path $masa 'KacLira.lnk'
+    $k = (New-Object -ComObject WScript.Shell).CreateShortcut($gecici)
+    $k.TargetPath = Join-Path $Klasor 'Oyna.cmd'
+    $k.WorkingDirectory = $Klasor
+    $k.IconLocation = (Join-Path $Klasor 'KacLira.ico') + ',0'
+    $k.Save()
+    # CreateShortcut Türkçe harfli adı her Windows'ta yazamaz, ad sonradan verilir.
+    Move-Item -LiteralPath $gecici -Destination (Join-Path $masa 'Kaç Lira.lnk') -Force
+    return $true
+}
+
 $oyun = @('KacLira.exe', 'KacLira.pck')
 $var = -not ($oyun | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Klasor $_)) })
 try { Ayarlar } catch {}
@@ -157,12 +172,17 @@ try {
         Remove-Item -LiteralPath $ara -Recurse -Force
         Write-Host ('Hazır, V{0} açılıyor.' -f $bilgi['surum'][1])
     }
-    [IO.File]::WriteAllLines($durum, [string[]](@(($bilgi['surum'] -join ' ')) + @($oyun | ForEach-Object { $bilgi[$_] -join ' ' })))
+    $satir = @(($bilgi['surum'] -join ' ')) + @($oyun | ForEach-Object { $bilgi[$_] -join ' ' })
+    if ($yerel['kisayol']) { $satir += 'kisayol var' }
+    [IO.File]::WriteAllLines($durum, [string[]]$satir)
     foreach ($a in $arac) {
         $yol = Join-Path $Klasor $a[1]
         if ((Test-Path -LiteralPath $yol) -and (Ozet $yol) -eq $a[2]) { continue }
         $b = Oku "arac/$($a[1])"; $h = [Security.Cryptography.SHA256]::Create()
         if ((Onalti $h.ComputeHash($b)) -eq $a[2]) { [IO.File]::WriteAllBytes("$yol.yeni", $b); Move-Item -LiteralPath "$yol.yeni" -Destination $yol -Force }
+    }
+    if (-not $yerel['kisayol']) {
+        try { if (Kisayol) { [IO.File]::WriteAllLines($durum, [string[]]($satir + 'kisayol var')); Write-Host 'Masaüstüne kısayol kondu.' } } catch {}
     }
     exit 0
 } catch {
